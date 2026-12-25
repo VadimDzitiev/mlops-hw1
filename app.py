@@ -6,7 +6,8 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-tree = json.loads(Path("tree.json").read_text())["nodes"]
+artifact = json.loads(Path("tree.json").read_text())
+tree = artifact["nodes"]
 model = "/v2/models/{name}"
 versioned = model + "/versions/{version}"
 features = dict(name="features", datatype="FP32", shape=[1, 4])
@@ -54,6 +55,9 @@ async def metadata(name: str, version: str = "1"):
 
 
 def predict(row):
+    values = [(float(v)-m)/s for v,m,s in zip(row, artifact["mean"], artifact["scale"])]
+    limit = 3.4028234663852886e38
+    row = struct.unpack("4f", struct.pack("4f", *(max(-limit, min(limit, v)) for v in values)))
     i = 0
     while True:
         column, threshold, left, right, result = tree[i]
