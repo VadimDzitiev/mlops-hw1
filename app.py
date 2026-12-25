@@ -1,3 +1,7 @@
+import asyncio
+import os
+import time
+from features import read_features
 import json
 import math
 import struct
@@ -6,7 +10,16 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-artifact = json.loads(Path("tree.json").read_text())
+NAME = os.environ["MODEL_NAME"]
+VERSION = os.environ["RELEASE"]
+path = Path(os.environ["MODEL_PATH"])
+for _ in range(90):
+    if path.is_file():
+        break
+    time.sleep(1)
+artifact = json.loads(path.read_text())
+if not artifact["nodes"] or len(artifact["mean"]) != 4 or len(artifact["scale"]) != 4:
+    raise RuntimeError("Invalid model")
 tree = artifact["nodes"]
 model = "/v2/models/{name}"
 versioned = model + "/versions/{version}"
@@ -26,7 +39,7 @@ async def routing_error(request, exc):
 
 @app.get("/v2")
 async def server():
-    return dict(name="iris-server", version="1.0", extensions=[])
+    return dict(name="iris-server", version=VERSION, extensions=[])
 
 
 @app.get("/v2/health/live")
@@ -36,21 +49,21 @@ async def health():
 
 
 def exists(name, version):
-    return name == "iris" and version == "1"
+    return name == NAME and version == VERSION
 
 
 @app.get(model + "/ready")
 @app.get(versioned + "/ready")
-async def ready(name: str, version: str = "1"):
+async def ready(name: str, version: str = VERSION):
     return Response() if exists(name, version) else error("Unknown model", 404)
 
 
 @app.get(model)
 @app.get(versioned)
-async def metadata(name: str, version: str = "1"):
+async def metadata(name: str, version: str = VERSION):
     if not exists(name, version):
         return error("Unknown model", 404)
-    return dict(name=name, versions=["1"], platform="sklearn",
+    return dict(name=name, versions=[VERSION], platform="sklearn",
                 inputs=[features], outputs=[label])
 
 
@@ -74,7 +87,7 @@ def params(obj):
 
 @app.post(model + "/infer")
 @app.post(versioned + "/infer")
-async def infer(request: Request, name: str, version: str = "1"):
+async def infer(request: Request, name: str, version: str = VERSION):
     if not exists(name, version):
         return error("Unknown model", 404)
     raw = bytearray()
@@ -95,6 +108,11 @@ async def infer(request: Request, name: str, version: str = "1"):
                 or any(type(d) is not int for d in x["shape"])):
             return error("Expected features FP32 [1,4]")
         values = x.get("data")
+        if body.get("parameters", {}).get("use_db") is True:
+            try:
+                values = await asyncio.wait_for(read_features(), timeout=2)
+            except (OSError, ValueError, KeyError, EOFError, asyncio.TimeoutError):
+                return error("Feature store unavailable", 503)
         if isinstance(values, list) and len(values) == 1:
             values = values[0]
         if (not isinstance(values, list) or len(values) != 4

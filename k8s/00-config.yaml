@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: inference-config
+data:
+  MODEL_NAME: iris
+  MODEL_PATH: /data/tree.json
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: inference-db
+type: Opaque
+stringData:
+  DB_HOST: hw2-check-redis
+  DB_PASSWORD: local-demo-only
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: inference-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 64Mi

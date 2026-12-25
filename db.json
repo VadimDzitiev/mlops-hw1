@@ -1,0 +1,1 @@
+{"id":"redis","parameters":{"use_db":true},"inputs":[{"name":"features","datatype":"FP32","shape":[1,4],"data":[0,0,0,0]}]}

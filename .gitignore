@@ -3,3 +3,7 @@ source
 *.joblib
 __pycache__/
 .venv/
+
+dz2result/
+result.txt
+*.exe
