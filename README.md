@@ -75,21 +75,15 @@ kubectl -n iris-demo exec deployment/inference -- python -c "import urllib.reque
 
 ## База признаков
 
-Для проверки курса временный Redis предоставляет проверяющий скрипт. DB_HOST и DB_PASSWORD заданы ссылками на Secret inference-db. local-demo-only — открытая тестовая заглушка без доступа к внешним системам. Сервис выполняет AUTH и GET iris:demo на каждый запрос с parameters.use_db=true. При недоступности базы возвращается 503. Обычные запросы независимы от Redis.
+Deployment feature-store запускает Redis и записывает начальное значение iris:demo. Сервис и Redis используют один пароль из Secret inference-db. DB_HOST задаёт DNS сервиса. local-demo-only предназначен только для локального теста. Проверяющий получает имя ключа DB_PASSWORD в db.keys. В db.request указан файл HTTP-запроса, db.mutate содержит команду изменения данных в контейнере Redis. В db.json сохранены параметры сценария для локального теста.
 
-Для ручного теста в iris-demo при работающем port-forward:
+При работающем port-forward выполните в PowerShell:
 
 ```powershell
-kubectl -n iris-demo run hw2-check-redis --image=redis:7.4.2-alpine --port=6379 --expose --restart=Never --command -- redis-server --requirepass local-demo-only
-kubectl -n iris-demo wait --for=condition=Ready pod/hw2-check-redis --timeout=90s
 foreach ($row in '[5.1,3.5,1.4,0.2]','[6.5,3.0,5.8,2.2]') {
-  kubectl -n iris-demo exec hw2-check-redis -- env REDISCLI_AUTH=local-demo-only redis-cli SET iris:demo $row
-  Invoke-RestMethod http://localhost:8080/v2/models/iris/infer -Method Post -ContentType application/json -InFile db.json | ConvertTo-Json -Depth 8
+  kubectl -n iris-demo exec deployment/feature-store -- redis-cli SET iris:demo $row
+  Invoke-RestMethod http://localhost:8080/v2/models/iris/infer -Method Post -ContentType application/json -InFile db-request.json | ConvertTo-Json -Depth 8
 }
 ```
 
-Один и тот же db.json должен дать [0], затем [2]. Файлы check.yaml, request.json, db.json находятся в корне. Для очистки только собственного временного стенда остановите port-forward и удалите созданный namespace iris-demo. Это также удалит его PVC.
-
-## Тест без Kubernetes
-
-Для test_local.py нужны Python, FastAPI, httpx, PyYAML и tree.json в текущем каталоге. Файл модели можно извлечь из образа ДЗ1 через docker create и docker cp из /service/tree.json. Тест использует временный файл и имитацию Redis. Файл REPORT.md из ветки main относится к ДЗ1.
+Ожидаемые классы — 0 и 2. При недоступной базе запрос с use_db=true получает 503. Обычный запрос request.json от базы не зависит. После демонстрации остановите port-forward и удалите только свой тестовый namespace iris-demo, если его данные больше не нужны.

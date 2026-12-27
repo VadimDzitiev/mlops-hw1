@@ -10,15 +10,15 @@ import yaml
 from fastapi.testclient import TestClient
 
 cfg = yaml.safe_load(Path("check.yaml").read_text())
-db = cfg["db"]
+db = json.loads(Path("db.json").read_text())
 docs = {o["kind"]: o for p in Path("k8s").glob("*.yaml")
-        for o in yaml.safe_load_all(p.read_text())}
+        for o in yaml.safe_load_all(p.read_text()) if o["metadata"]["name"] != "feature-store"}
 assert len(docs) == 7
 spec = docs["Deployment"]["spec"]
 container = spec["template"]["spec"]["containers"][0]
 assert spec["replicas"] == 2 and container["volumeMounts"][0]["readOnly"]
 assert container["image"] != cfg["updateImage"]
-assert db["request"] == json.loads(Path("db.json").read_text())
+assert db["request"] == json.loads(Path(cfg["db"]["request"]).read_text())
 assert docs["Service"]["spec"]["ports"][0]["port"] == cfg["port"]
 value = db["initial"]
 

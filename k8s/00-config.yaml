@@ -12,7 +12,7 @@ metadata:
   name: inference-db
 type: Opaque
 stringData:
-  DB_HOST: hw2-check-redis
+  DB_HOST: feature-store
   DB_PASSWORD: local-demo-only
 ---
 apiVersion: v1

@@ -13,13 +13,12 @@ pf=$!
 trap 'kill "$pf" 2>/dev/null || true' EXIT
 curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:8080/v2/health/ready
 python3 check.py
-kubectl run hw2-check-redis --image=redis:7.4.2-alpine --port=6379 --expose --restart=Never --command -- redis-server --requirepass local-demo-only
-kubectl wait --for=condition=Ready pod/hw2-check-redis --timeout=90s
+kubectl rollout status deployment/feature-store --timeout=120s
 for class in 0 2; do
   row='[5.1,3.5,1.4,0.2]'
   if [ "$class" = 2 ]; then row='[6.5,3.0,5.8,2.2]'; fi
-  kubectl exec hw2-check-redis -- env REDISCLI_AUTH=local-demo-only redis-cli SET iris:demo "$row" | grep -q OK
-  curl -fsS --retry 8 --retry-delay 2 -H 'Content-Type: application/json' --data-binary @db.json http://127.0.0.1:8080/v2/models/iris/infer -o /tmp/result.json
+  kubectl exec deployment/feature-store -- redis-cli SET iris:demo "$row" | grep -q OK
+  curl -fsS --retry 8 --retry-delay 2 -H 'Content-Type: application/json' --data-binary @db-request.json http://127.0.0.1:8080/v2/models/iris/infer -o /tmp/result.json
   python3 -c "import json; assert json.load(open('/tmp/result.json'))['outputs'][0]['data']==[$class]"
 done
 kill "$pf"
